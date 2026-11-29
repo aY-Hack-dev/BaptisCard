@@ -1268,6 +1268,14 @@ function openEgliseForm(egliseId) {
 /* ============================================================
    TAB: ACCUEIL — création de carte
    ============================================================ */
+const creationChurchKey = 'baptiscard.creation.egliseId';
+let lastCreationChurchId = null;
+try {
+  lastCreationChurchId = localStorage.getItem(creationChurchKey);
+} catch {
+  // Le choix reste disponible en mémoire si le stockage est bloqué.
+}
+
 function renderAccueil(root) {
   const eglises = state.data.eglises;
 
@@ -1287,8 +1295,9 @@ function renderAccueil(root) {
     return;
   }
 
+  const initialChurch = eglises.find(e => e.id === lastCreationChurchId) || eglises[0];
   const draft = {
-    egliseId: eglises[0].id,
+    egliseId: initialChurch.id,
     nom: '', prenom: '', genre: 'm', naissance: '', lieu: '',
     dateBapteme: '',
     photoUrl: '', photoFile: null,
@@ -1323,7 +1332,7 @@ function renderAccueil(root) {
     <div class="field"><label>À <span class="hint">(lieu du baptême)</span></label><input type="text" id="f-lieu-bapteme" placeholder="Ouagadougou" /></div>
     <div class="field">
       <label for="f-pasteur">Pasteur <span class="hint">(propre à cette carte)</span></label>
-      <input type="text" id="f-pasteur" placeholder="Nom du pasteur" value="${escapeXml(eglises[0].pasteur || '')}" />
+      <input type="text" id="f-pasteur" placeholder="Nom du pasteur" value="${escapeXml(initialChurch.pasteur || '')}" />
       <button type="button" class="btn btn-ghost btn-sm" id="f-pasteur-default">Utiliser le pasteur de l’église</button>
     </div>
 
@@ -1404,6 +1413,7 @@ function renderAccueil(root) {
   `;
 
   const selEglise = root.querySelector('#f-eglise');
+  selEglise.value = initialChurch.id;
   const previewWrap = root.querySelector('#card-preview-wrap');
 
   function currentEglise() { return getEgliseById(selEglise.value); }
@@ -1499,6 +1509,12 @@ function renderAccueil(root) {
   root.querySelector('#f-pasteur').addEventListener('input', () => { pastorEdited = true; });
   root.querySelector('#f-pasteur-default').addEventListener('click', () => { pastorEdited = false; });
   selEglise.addEventListener('change', () => {
+    lastCreationChurchId = selEglise.value;
+    try {
+      localStorage.setItem(creationChurchKey, lastCreationChurchId);
+    } catch {
+      // La navigation dans cet onglet conserve le choix en mémoire.
+    }
     if (!pastorEdited) root.querySelector('#f-pasteur').value = currentEglise()?.pasteur || '';
     refreshPreview(); renderSigBlock();
   });
