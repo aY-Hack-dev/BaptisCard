@@ -894,7 +894,6 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
     </style>
     <clipPath id="cardClip-${uidSuffix}"><rect x="0" y="0" width="1011" height="638"/></clipPath>
     <clipPath id="headerClip-${uidSuffix}"><rect x="0" y="0" width="1011" height="148"/></clipPath>
-    <clipPath id="footerClip-${uidSuffix}"><path d="M0,578 L1011,578 L1011,602 A36,36 0 0 1 975,638 L36,638 A36,36 0 0 1 0,602 Z"/></clipPath>
   </defs>
 
   <g clip-path="url(#cardClip-${uidSuffix})">
@@ -910,12 +909,12 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
       <path d="M0,140 C450,86 650,150 1011,110 L1011,120 C650,158 450,98 0,152 Z" fill="#ffffff"/>
     </g>
 
-    <image href="${logoUrl}" x="30" y="14" width="100" height="100" preserveAspectRatio="xMidYMid meet"/>
+    <image href="${logoUrl}" x="38" y="32" width="82" height="82" preserveAspectRatio="xMidYMid meet"/>
 
     ${(() => {
       const rawName = 'ASSEMBLÉES DE DIEU DU BURKINA FASO';
-      const logoRight = 30 + 100 + 20;
-      const availWidth = 1011 - logoRight - 20;
+      const logoRight = 38 + 82 + 22;
+      const availWidth = 1011 - logoRight - 38;
       let fontSize = denomFontSizeVal;
       if (fontSize == null) {
         fontSize = 30;
@@ -925,8 +924,8 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
         }
       }
       const centerX = logoRight + availWidth / 2;
-      return `<text x="${centerX}" y="60" text-anchor="middle" class="titre-denom" font-size="${fontSize}" fill="#ffffff">${escapeXml(rawName)}</text>
-    <text x="${centerX}" y="102" text-anchor="middle" class="titre" font-size="${titleFontSize}" letter-spacing="1" fill="#f4b31e">CARTE DE BAPTÊME</text>`;
+      return `<text x="${centerX}" y="65" text-anchor="middle" textLength="${Math.min(availWidth, rawName.length * fontSize * 0.72)}" lengthAdjust="spacingAndGlyphs" class="titre-denom" font-size="${Math.min(fontSize, 37)}" fill="#ffffff">${escapeXml(rawName)}</text>
+    <text x="${centerX}" y="102" text-anchor="middle" class="titre" font-size="${Math.min(titleFontSize, 36)}" letter-spacing="1" fill="#f4b31e">CARTE DE BAPTÊME</text>`;
     })()}
 
     ${(() => {
@@ -1006,8 +1005,8 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
 
     <text x="${valueColX}" y="545" class="value" font-size="${idFontSize}" fill="#7f9fc9" letter-spacing="0.8">N° ${escapeXml(cardReferenceNumber(carte.id))}</text>
 
-    <g clip-path="url(#footerClip-${uidSuffix})">
-      <rect x="0" y="578" width="1011" height="60" fill="#073A7A"/>
+    <g>
+      <rect x="0" y="573" width="1011" height="65" fill="#073A7A"/>
       <path d="M791,638 C851,618 951,638 1011,622" stroke="#f4b31e" stroke-width="3" fill="none"/>
     </g>
 
@@ -1020,10 +1019,13 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
         else if (rawName.length > 26) fontSize = 21;
         else if (rawName.length > 18) fontSize = 24;
       }
-      return `<text x="505" y="614" text-anchor="middle" class="footer-gold" font-size="${fontSize}">${escapeXml(rawName)}</text>`;
+      const maxWidth = 1011 - 2 * 38;
+      const fit = rawName.length * fontSize > maxWidth
+        ? ` textLength="${Math.min(maxWidth, rawName.length * fontSize * 0.7)}" lengthAdjust="spacingAndGlyphs"`
+        : '';
+      return `<text x="505.5" y="606"${fit} text-anchor="middle" class="footer-gold" font-size="${Math.min(fontSize, 32)}">${escapeXml(rawName)}</text>`;
     })()}
 
-    <rect x="1.5" y="1.5" width="1008" height="635" fill="none" stroke="#e2e8f0" stroke-width="1.5"/>
   </g>
 </svg>`;
 }
