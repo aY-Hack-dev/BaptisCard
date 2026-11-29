@@ -399,6 +399,7 @@ function defaultData() {
 
 // Fallback font-size/layout defaults used when no saved defaults exist yet.
 const HARD_CODED_CARTE_DEFAULTS = {
+  police: 'oswald',
   labelFontSize: 28,
   valueFontSize: 28,
   spacing: 18,
@@ -416,28 +417,31 @@ const HARD_CODED_CARTE_DEFAULTS = {
 // values saved from any card (so a size chosen once stays the default for
 // every future card, including after closing the browser), falling back to
 // the hard-coded defaults the very first time the app is used.
-function getCarteDefaults() {
-  const saved = state.data?.parametres?.carteDefaults;
-  return saved ? { ...HARD_CODED_CARTE_DEFAULTS, ...saved } : { ...HARD_CODED_CARTE_DEFAULTS };
+const preferenceKey = 'baptiscard.preferences.v1';
+let preferences = {};
+try {
+  preferences = JSON.parse(localStorage.getItem(preferenceKey)) || {};
+} catch { /* Les préférences restent disponibles pendant la session. */ }
+
+function rememberPreference(key, value) {
+  preferences[key] = value;
+  try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); } catch {}
 }
 
-// Persists the given font-size/layout values as the new defaults for future
-// cards. Called whenever a card is created or edited.
+function getCarteDefaults() {
+  return { ...HARD_CODED_CARTE_DEFAULTS, ...state.data?.parametres?.carteDefaults, ...preferences.layout };
+}
+
+function rememberLayout(key, value) {
+  rememberPreference('layout', { ...preferences.layout, [key]: value });
+}
+
 function saveCarteDefaults(values) {
-  if (!state.data.parametres) state.data.parametres = { dateSoumissionDefaut: '' };
-  state.data.parametres.carteDefaults = {
-    labelFontSize: values.labelFontSize,
-    valueFontSize: values.valueFontSize,
-    spacing: values.spacing,
-    lineHeight: values.lineHeight,
-    titleFontSize: values.titleFontSize,
-    churchFontSize: values.churchFontSize,
-    boldWeight: values.boldWeight,
-    denomFontSize: values.denomFontSize,
-    idFontSize: values.idFontSize,
-    photoScale: values.photoScale,
-    sigScale: values.sigScale,
-  };
+  const defaults = getCarteDefaults();
+  for (const key of Object.keys(HARD_CODED_CARTE_DEFAULTS)) {
+    if (values[key] !== undefined) defaults[key] = values[key];
+  }
+  state.data.parametres.carteDefaults = defaults;
 }
 
 // Applies the given font-size/layout values to EVERY existing card at once
@@ -770,9 +774,15 @@ function wireSizesToggle(root, toggleId, panelId) {
   const panel = root.querySelector('#' + panelId);
   if (!toggle || !panel) return;
   const label = toggle.querySelector('.toggle-label');
+  if (preferences[toggleId]) {
+    panel.classList.remove('collapsed');
+    toggle.classList.add('is-open');
+    label.textContent = 'Masquer les curseurs';
+  }
   toggle.addEventListener('click', () => {
     const isOpen = !panel.classList.contains('collapsed');
     panel.classList.toggle('collapsed', isOpen);
+    rememberPreference(toggleId, !isOpen);
     toggle.classList.toggle('is-open', !isOpen);
     if (label) label.textContent = isOpen ? 'Afficher les curseurs' : 'Masquer les curseurs';
   });
@@ -940,7 +950,7 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
       const scaledHeight = baseFrameH * photoScaleVal;
       const frameX = cx - frameW / 2;
       const frameY = cy - scaledHeight / 2;
-      const extendPhoto = !sigUrl && state.data.parametres?.extendUnsignedPhoto !== false;
+      const extendPhoto = !sigUrl && (preferences.extendUnsignedPhoto ?? state.data.parametres?.extendUnsignedPhoto) !== false;
       const extraHeight = extendPhoto ? Math.min(76, 560 - frameY - scaledHeight) : 0;
       const frameH = scaledHeight + extraHeight;
       const innerW = baseInnerW * photoScaleVal;
@@ -1446,6 +1456,8 @@ function renderAccueil(root) {
       boldWeight: draft.boldWeight,
       denomFontSize: draft.denomFontSize,
       idFontSize: draft.idFontSize,
+        photoScale: draft.photoScale,
+        sigScale: draft.sigScale,
     })}</div>`;
     // refresh signature block hint based on whether the selected church has one
     const hintEl = root.querySelector('#f-sig-hint');
@@ -1542,37 +1554,34 @@ function renderAccueil(root) {
     root.querySelector('#f-pasteur').value = getEgliseById(root.querySelector('#f-eglise').value)?.pasteur || '';
     refreshPreview();
   });
-  wireFontPicker(root, 'f-police', refreshPreview);
+  wireFontPicker(root, 'f-police', () => {
+    draft.police = root.querySelector('#f-police').value;
+    rememberLayout('police', draft.police);
+    refreshPreview();
+  });
   wireSizesToggle(root, 'f-sizes-toggle', 'f-sizes-panel');
 
-  const labelSlider = root.querySelector('#f-label-size');
-  const valueSlider = root.querySelector('#f-value-size');
-  const labelSizeText = root.querySelector('#f-label-size-value');
-  const valueSizeText = root.querySelector('#f-value-size-value');
-  if (labelSlider && valueSlider) {
-    labelSlider.addEventListener('input', () => { draft.labelFontSize = Number(labelSlider.value); labelSizeText.textContent = draft.labelFontSize + ' px'; refreshPreview(); });
-    valueSlider.addEventListener('input', () => { draft.valueFontSize = Number(valueSlider.value); valueSizeText.textContent = draft.valueFontSize + ' px'; refreshPreview(); });
-  }
-
-  [
-    ['#f-spacing','#f-spacing-value','spacing'],
-    ['#f-line-height','#f-line-height-value','lineHeight'],
-    ['#f-title-size','#f-title-size-value','titleFontSize'],
-    ['#f-church-size','#f-church-size-value','churchFontSize'],
-    ['#f-bold','#f-bold-value','boldWeight'],
-    ['#f-denom-size','#f-denom-size-value','denomFontSize'],
-    ['#f-id-size','#f-id-size-value','idFontSize']
-  ].forEach(([input, output, key]) => {
-    const el = root.querySelector(input);
-    const out = root.querySelector(output);
-    if (el && out) {
-      el.addEventListener('input', () => {
-        draft[key] = Number(el.value);
-        out.textContent = el.value + (key === 'lineHeight' || key === 'boldWeight' ? '' : ' px');
-        refreshPreview();
-      });
+  const layoutControls = {
+    'label-size': 'labelFontSize', 'value-size': 'valueFontSize', spacing: 'spacing',
+    'line-height': 'lineHeight', 'title-size': 'titleFontSize', 'church-size': 'churchFontSize',
+    bold: 'boldWeight', 'denom-size': 'denomFontSize', 'id-size': 'idFontSize'
+  };
+  for (const [id, key] of Object.entries(layoutControls)) {
+    const input = root.querySelector('#f-' + id);
+    const output = root.querySelector('#f-' + id + '-value');
+    function showValue() {
+      output.textContent = draft[key] == null ? 'Auto' : key === 'lineHeight'
+        ? (draft[key] / 10).toFixed(1) : input.value + (key === 'boldWeight' ? '' : ' px');
     }
-  });
+    if (draft[key] != null) input.value = draft[key];
+    showValue();
+    input.addEventListener('input', () => {
+      draft[key] = Number(input.value);
+      rememberLayout(key, draft[key]);
+      showValue();
+      refreshPreview();
+    });
+  }
 
   root.querySelector('#f-photo-input').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -1637,6 +1646,8 @@ function renderAccueil(root) {
         boldWeight: draft.boldWeight,
         denomFontSize: draft.denomFontSize,
         idFontSize: draft.idFontSize,
+        photoScale: draft.photoScale,
+        sigScale: draft.sigScale,
       };
       const filename = `carte-${nom}-${prenom}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '.png';
       await downloadCardAsImage(carteData, eg, filename, 4);
@@ -1690,6 +1701,8 @@ function renderAccueil(root) {
         boldWeight: draft.boldWeight,
         denomFontSize: draft.denomFontSize,
         idFontSize: draft.idFontSize,
+        photoScale: draft.photoScale,
+        sigScale: draft.sigScale,
         creeLe: new Date().toISOString(),
       };
       const existingIndex = state.data.cartes.findIndex(item => item.id === carte.id);
@@ -1939,6 +1952,8 @@ function openCardEditor(cardId) {
   let pendingPhotoDataUrl = null;
   let pendingPhotoFullDataUrl = null;
   const editDraft = {
+    photoScale: carte.photoScale,
+    sigScale: carte.sigScale,
     labelFontSize: carte.labelFontSize ?? 28,
     valueFontSize: carte.valueFontSize ?? 28,
     spacing: carte.spacing ?? 18,
@@ -1974,6 +1989,8 @@ function openCardEditor(cardId) {
       boldWeight: editDraft.boldWeight,
       denomFontSize: editDraft.denomFontSize,
       idFontSize: editDraft.idFontSize,
+        photoScale: editDraft.photoScale,
+        sigScale: editDraft.sigScale,
     })}</div>`;
   }
 
@@ -2065,6 +2082,8 @@ function openCardEditor(cardId) {
         boldWeight: editDraft.boldWeight,
         denomFontSize: editDraft.denomFontSize,
         idFontSize: editDraft.idFontSize,
+        photoScale: editDraft.photoScale,
+        sigScale: editDraft.sigScale,
       };
       const filename = `carte-${carteData.nom}-${carteData.prenom}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '.png';
       await downloadCardAsImage(carteData, eg, filename, 4);
@@ -2105,7 +2124,6 @@ function openCardEditor(cardId) {
       carte.boldWeight = editDraft.boldWeight;
       carte.denomFontSize = editDraft.denomFontSize;
       carte.idFontSize = editDraft.idFontSize;
-      saveCarteDefaults(carte);
       await saveData();
       showToast('Carte mise à jour', 'ok');
       setTab('cartes');
@@ -2801,11 +2819,11 @@ function renderParametres(root) {
 
     <div class="field">
       <label>Date de délivrance par défaut <span class="hint">(pré-remplie à la création)</span></label>
-      <input type="text" id="p-date-soumission" value="${escapeXml(p.dateSoumissionDefaut)}" placeholder="18 mai 2025" />
+      <input type="text" id="p-date-soumission" value="${escapeXml(preferences.dateSoumissionDefaut ?? p.dateSoumissionDefaut)}" placeholder="18 mai 2025" />
     </div>
 
     <div class="field">
-      <label><input type="checkbox" id="p-extend-photo" style="width:auto" ${p.extendUnsignedPhoto !== false ? 'checked' : ''}> Agrandir la photo en l’absence de signature du pasteur</label>
+      <label><input type="checkbox" id="p-extend-photo" style="width:auto" ${(preferences.extendUnsignedPhoto ?? p.extendUnsignedPhoto) !== false ? 'checked' : ''}> Agrandir la photo en l’absence de signature du pasteur</label>
     </div>
     <button class="btn btn-primary" id="btn-save-params">Enregistrer</button>
 
@@ -2888,6 +2906,13 @@ function renderParametres(root) {
     </div>
   `;
 
+  root.querySelector('#p-extend-photo').addEventListener('change', event => {
+    rememberPreference('extendUnsignedPhoto', event.target.checked);
+    refreshGlobalPreview();
+  });
+  root.querySelector('#p-date-soumission').addEventListener('input', event => {
+    rememberPreference('dateSoumissionDefaut', event.target.value);
+  });
   root.querySelector('#btn-save-params').addEventListener('click', async () => {
     p.extendUnsignedPhoto = root.querySelector('#p-extend-photo').checked;
     refreshGlobalPreview();
@@ -2921,6 +2946,7 @@ function renderParametres(root) {
     if (!el || !out) return;
     el.addEventListener('input', () => {
       globalDraft[key] = parse(el.value);
+      rememberLayout(key, globalDraft[key]);
       out.textContent = fmt(globalDraft[key]);
       refreshGlobalPreview();
     });
@@ -2971,6 +2997,8 @@ function renderParametres(root) {
       try {
         const imported = JSON.parse(evt.target.result);
         if (!imported.eglises || !imported.cartes) throw new Error('Format invalide');
+        preferences = {};
+        try { localStorage.removeItem(preferenceKey); } catch {}
         snapshotCardPastors(imported);
         state.data = imported;
         await saveData();
