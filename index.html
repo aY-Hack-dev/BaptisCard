@@ -938,11 +938,14 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
       const cx = baseFrameX + baseFrameW / 2;
       const cy = baseFrameY + baseFrameH / 2;
       const frameW = baseFrameW * photoScaleVal;
-      const frameH = baseFrameH * photoScaleVal;
+      const scaledHeight = baseFrameH * photoScaleVal;
       const frameX = cx - frameW / 2;
-      const frameY = cy - frameH / 2;
+      const frameY = cy - scaledHeight / 2;
+      const extendPhoto = !sigUrl && state.data.parametres?.extendUnsignedPhoto !== false;
+      const extraHeight = extendPhoto ? Math.min(76, 560 - frameY - scaledHeight) : 0;
+      const frameH = scaledHeight + extraHeight;
       const innerW = baseInnerW * photoScaleVal;
-      const innerH = baseInnerH * photoScaleVal;
+      const innerH = baseInnerH * photoScaleVal + extraHeight;
       const innerX = frameX + inset;
       const innerY = frameY + inset;
       const radius = 13 * photoScaleVal;
@@ -2763,6 +2766,9 @@ function renderParametres(root) {
       <input type="text" id="p-date-soumission" value="${escapeXml(p.dateSoumissionDefaut)}" placeholder="18 mai 2025" />
     </div>
 
+    <div class="field">
+      <label><input type="checkbox" id="p-extend-photo" style="width:auto" ${p.extendUnsignedPhoto !== false ? 'checked' : ''}> Agrandir la photo en l’absence de signature du pasteur</label>
+    </div>
     <button class="btn btn-primary" id="btn-save-params">Enregistrer</button>
 
     <div class="card-box" style="margin-top:28px;">
@@ -2845,6 +2851,8 @@ function renderParametres(root) {
   `;
 
   root.querySelector('#btn-save-params').addEventListener('click', async () => {
+    p.extendUnsignedPhoto = root.querySelector('#p-extend-photo').checked;
+    refreshGlobalPreview();
     p.dateSoumissionDefaut = root.querySelector('#p-date-soumission').value.trim();
     await saveData();
     showToast('Réglages enregistrés', 'ok');
