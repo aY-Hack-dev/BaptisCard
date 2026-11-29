@@ -975,7 +975,6 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
     <text x="373" y="${rows[6]}" class="label" font-size="${labelFontSize}">À :</text>
     <text x="373" y="${rows[7]}" class="label" font-size="${labelFontSize}">Par le pasteur :</text>
 
-    ${rows.map((y) => `<line x1="373" y1="${y + 10}" x2="973" y2="${y + 10}" stroke="#7f9fc9" stroke-width="1" stroke-dasharray="2,3"/>`).join('\n    ')}
 
     <text x="${valueColX}" y="${rows[0]}" class="value" font-size="${valueFontSize}">${escapeXml(carte.nom || '')}</text>
     <text x="${valueColX}" y="${rows[1]}" class="value" font-size="${valueFontSize}">${escapeXml(carte.prenom || '')}</text>
