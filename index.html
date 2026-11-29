@@ -892,8 +892,8 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
       .footer-gold { font-family: '${font.family}', ${font.fallback}; font-weight: ${boldWeight}; fill: #f4b31e; }
       .sig-label { font-family: '${font.family}', ${font.fallback}; font-weight: ${boldWeight}; fill: #073A7A; }
     </style>
-    <clipPath id="cardClip-${uidSuffix}"><rect x="0" y="0" width="1011" height="638" rx="36" ry="36"/></clipPath>
-    <clipPath id="headerClip-${uidSuffix}"><rect x="0" y="0" width="1011" height="148" rx="36" ry="36"/></clipPath>
+    <clipPath id="cardClip-${uidSuffix}"><rect x="0" y="0" width="1011" height="638"/></clipPath>
+    <clipPath id="headerClip-${uidSuffix}"><rect x="0" y="0" width="1011" height="148"/></clipPath>
     <clipPath id="footerClip-${uidSuffix}"><path d="M0,578 L1011,578 L1011,602 A36,36 0 0 1 975,638 L36,638 A36,36 0 0 1 0,602 Z"/></clipPath>
   </defs>
 
@@ -1023,7 +1023,7 @@ function buildCardSVG(carte, eglise, inlineFontCss = '', labelSizeOverride, valu
       return `<text x="505" y="614" text-anchor="middle" class="footer-gold" font-size="${fontSize}">${escapeXml(rawName)}</text>`;
     })()}
 
-    <rect x="1.5" y="1.5" width="1008" height="635" rx="35" ry="35" fill="none" stroke="#e2e8f0" stroke-width="1.5"/>
+    <rect x="1.5" y="1.5" width="1008" height="635" fill="none" stroke="#e2e8f0" stroke-width="1.5"/>
   </g>
 </svg>`;
 }
@@ -1297,6 +1297,7 @@ function renderAccueil(root) {
 
   const initialChurch = eglises.find(e => e.id === lastCreationChurchId) || eglises[0];
   const draft = {
+    id: uid(),
     egliseId: initialChurch.id,
     nom: '', prenom: '', genre: 'm', naissance: '', lieu: '',
     dateBapteme: '',
@@ -1401,7 +1402,7 @@ function renderAccueil(root) {
       <div id="f-sig-block"></div>
     </div>
 
-    <div id="card-preview-wrap" style="margin:18px 0; border-radius:14px; overflow:hidden; border:1px solid var(--border); background:#fff;"></div>
+    <div id="card-preview-wrap" style="margin:18px 0; overflow:hidden; border:1px solid var(--border); background:#fff;"></div>
 
     <button class="btn btn-gold" id="btn-save-carte" style="margin-top:4px;">
       <span class="btn-label">Créer la carte</span>
@@ -1419,9 +1420,11 @@ function renderAccueil(root) {
   function currentEglise() { return getEgliseById(selEglise.value); }
 
   function refreshPreview() {
+    updateDraftNumber();
     const eg = currentEglise();
     root.querySelector('#f-naissance-label').textContent = root.querySelector('#f-genre').value === 'f' ? 'Née le' : 'Né le';
     const carteData = {
+      id: draft.id,
       nom: root.querySelector('#f-nom').value,
       prenom: root.querySelector('#f-prenom').value,
       pasteurOverride: root.querySelector('#f-pasteur').value.trim(),      genre: root.querySelector('#f-genre').value,
@@ -1518,6 +1521,18 @@ function renderAccueil(root) {
     if (!pastorEdited) root.querySelector('#f-pasteur').value = currentEglise()?.pasteur || '';
     refreshPreview(); renderSigBlock();
   });
+  // Après un export, une nouvelle identité dans le même formulaire reçoit son propre numéro.
+  let exportedIdentity = null;
+  function currentIdentity() {
+    return JSON.stringify(['f-eglise', 'f-nom', 'f-prenom'].map(id =>
+      root.querySelector('#' + id).value.trim().toLowerCase()));
+  }
+  function updateDraftNumber() {
+    if (exportedIdentity !== null && exportedIdentity !== currentIdentity()) {
+      draft.id = uid();
+      exportedIdentity = null;
+    }
+  }
   ['f-pasteur','f-nom','f-prenom','f-genre','f-naissance','f-lieu','f-date-bapteme','f-lieu-bapteme'].forEach((id) => {
     root.querySelector('#' + id).addEventListener('input', refreshPreview);
   });
@@ -1598,8 +1613,10 @@ function renderAccueil(root) {
     btn.innerHTML = `<div class="spinner"></div>`;
     try {
       const eg = currentEglise();
+      updateDraftNumber();
+      exportedIdentity = currentIdentity();
       const carteData = {
-        id: uid(),
+        id: draft.id,
         nom, prenom,
         pasteurOverride: root.querySelector('#f-pasteur').value.trim(),        genre: root.querySelector('#f-genre').value,
         naissance: root.querySelector('#f-naissance').value,
@@ -1651,7 +1668,7 @@ function renderAccueil(root) {
       }
 
       const carte = {
-        id: uid(),
+        id: draft.id,
         egliseId: selEglise.value,
         nom, prenom,
         pasteurOverride: root.querySelector('#f-pasteur').value.trim(),        genre: root.querySelector('#f-genre').value,
@@ -1673,7 +1690,9 @@ function renderAccueil(root) {
         idFontSize: draft.idFontSize,
         creeLe: new Date().toISOString(),
       };
-      state.data.cartes.unshift(carte);
+      const existingIndex = state.data.cartes.findIndex(item => item.id === carte.id);
+      if (existingIndex < 0) state.data.cartes.unshift(carte);
+      else state.data.cartes[existingIndex] = carte;
       saveCarteDefaults(carte);
       await saveData();
       showToast('Carte créée avec succès', 'ok');
@@ -1902,7 +1921,7 @@ function openCardEditor(cardId) {
       </div>
     </div>
 
-    <div id="card-preview-wrap" style="margin:18px 0; border-radius:14px; overflow:hidden; border:1px solid var(--border); background:#fff;"></div>
+    <div id="card-preview-wrap" style="margin:18px 0; overflow:hidden; border:1px solid var(--border); background:#fff;"></div>
 
     <button class="btn btn-primary" id="btn-save-card-edit"><span class="btn-label">Enregistrer les modifications</span></button>
     <button class="btn btn-outline" id="btn-download-card-edit" style="margin-top:10px;">
@@ -1933,6 +1952,7 @@ function openCardEditor(cardId) {
     const eg = getEgliseById(root.querySelector('#e-eglise').value);
     root.querySelector('#e-naissance-label').textContent = root.querySelector('#e-genre').value === 'f' ? 'Née le' : 'Né le';
     const carteData = {
+      id: carte.id,
       nom: root.querySelector('#e-nom').value,
       prenom: root.querySelector('#e-prenom').value,
       pasteurOverride: root.querySelector('#e-pasteur').value.trim(),      genre: root.querySelector('#e-genre').value,
@@ -2023,6 +2043,7 @@ function openCardEditor(cardId) {
     try {
       const eg = getEgliseById(root.querySelector('#e-eglise').value);
       const carteData = {
+        id: carte.id,
         nom: root.querySelector('#e-nom').value,
         prenom: root.querySelector('#e-prenom').value,
         pasteurOverride: root.querySelector('#e-pasteur').value.trim(),        genre: root.querySelector('#e-genre').value,
@@ -2791,7 +2812,7 @@ function renderParametres(root) {
       <p style="font-size:12px; color:var(--text-muted); margin:0 0 14px; line-height:1.5;">
         Réglez la taille des éléments ici et appliquez en un clic à <strong>toutes les cartes</strong> déjà créées — inutile de les modifier une par une.
       </p>
-      <div id="p-preview-wrap" style="margin-bottom:14px; border-radius:14px; overflow:hidden; border:1px solid var(--border); background:#fff;">
+      <div id="p-preview-wrap" style="margin-bottom:14px; overflow:hidden; border:1px solid var(--border); background:#fff;">
         ${sample
           ? `<div style="width:100%; aspect-ratio:1011/638;">${buildCardSVG(sample, sampleEglise, '', d.labelFontSize, d.valueFontSize, d)}</div>`
           : `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:24px;">Créez une première carte pour voir l'aperçu ici.</p>`
